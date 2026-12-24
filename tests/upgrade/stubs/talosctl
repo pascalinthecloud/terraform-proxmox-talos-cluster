@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Stands in for talosctl. Fails the health check number $FAIL_HEALTH.
+set -euo pipefail
+[[ " $* " == *" health "* ]]
+[[ $(cat "$2") == "context: lab" ]] # --talosconfig comes first
+echo "health" >>"$WORLD/log"
+echo "$*" >>"$WORLD/health"
+if [[ $(wc -l <"$WORLD/health") -eq ${FAIL_HEALTH:-0} ]]; then
+  echo "etcd is not healthy" >&2
+  exit 1
+fi

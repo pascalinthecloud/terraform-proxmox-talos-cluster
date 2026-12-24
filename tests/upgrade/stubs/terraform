@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Stands in for terraform in the tests of scripts/upgrade.sh.
+
+Reads the cluster from $WORLD/state.json and the configuration from
+$WORLD/config.json. Plans have the shape of `terraform show -json`, and
+-target pulls in the same dependencies as in the module.
+"""
+import json
+import os
+import re
+import sys
+
+world = os.environ["WORLD"]
+module = os.environ.get("MODULE", "module.k8s")
+prefix = module + "." if module else ""
+
+
+def load(name):
+    with open(f"{world}/{name}.json") as f:
+        return json.load(f)
+
+
+def log(line):
+    with open(f"{world}/log", "a") as f:
+        f.write(line + "\n")
+
+
+def address(name):
+    role, number = name.split("-")
+    resource = f"controlplane_{number}" if role == "controlplane" else "worker"
+    return f'{prefix}talos_machine.{resource}["{name}"]'
+
+
+def change(addr, actions, before, after, unknown=None):
+    index = re.search(r'\["(.+)"\]$', addr)
+    kind, name = re.sub(r"\[.*", "", addr.removeprefix(prefix)).split(".")[-2:]
+    out = {"address": addr, "mode": "managed", "type": kind, "name": name,
+           "change": {"actions": actions, "before": before, "after": after, "after_unknown": unknown or {}}}
+    if module:
+        out["module_address"] = module
+    if index:
+        out["index"] = index[1]
+    return out
+
+
+def make_plan(target):
+    state, config = load("state"), load("config")
+    changes, resources = [], []
+    new_schematic = config["schematic"] != state["schematic"]
+    changes.append(change(prefix + "talos_image_factory_schematic.this", ["update"] if new_schematic else ["no-op"],
+                          {"id": state["schematic"]}, {} if new_schematic else {"id": state["schematic"]},
+                          {"id": True} if new_schematic else {}))
+    for name, node in state["nodes"].items():
+        before = f"factory.talos.dev/nocloud-installer/{node['schematic']}:{node['version']}"
+        image = f"factory.talos.dev/nocloud-installer/{state['schematic']}:{config['version']}"
+        rolls = new_schematic or image != before
+        stale = rolls or node["kubernetes"] != config["kubernetes"]
+        after = {"node": node["ip"]} if new_schematic else {"node": node["ip"], "image": image}
+        unknown = {"machine_configuration_hash": True} if rolls else {}
+        if new_schematic:
+            unknown["image"] = True
+        changes.append(change(address(name), ["update"] if stale else ["no-op"], {"node": node["ip"], "image": before}, after, unknown))
+        resources.append({"address": address(name), "type": "talos_machine", "name": address(name).removeprefix(prefix).split(".")[1].split("[")[0], "values": {"node": node["ip"]}})
+    actions = ["create"] if state["kubernetes"] is None else ["update"] if state["kubernetes"] != config["kubernetes"] else ["no-op"]
+    before = None if state["kubernetes"] is None else {"kubernetes_version": state["kubernetes"]}
+    changes.append(change(prefix + "talos_cluster.this", actions, before, {"kubernetes_version": config["kubernetes"]}))
+    changes += [change(prefix + addr, actions, {}, {}) for addr, actions in config.get("other", {}).items()]
+
+    def needed(item):
+        if not target or item["address"] == target or item["type"] in ("talos_image_factory_schematic", "proxmox_virtual_environment_vm"):
+            return True
+        if item["type"] != "talos_machine":
+            return False
+        if target.endswith("talos_cluster.this"):
+            return True
+        wanted = re.search(r"controlplane_(\d)", target)
+        this = re.search(r"controlplane_(\d)", item["address"])
+        return "talos_machine" in target and this is not None and (wanted is None or this[1] < wanted[1])
+
+    changes = [item for item in changes if needed(item)]
+    if os.environ.get("CLUSTERS") == "2" and not target:
+        changes.append(dict(changes[-1], address="module.other.talos_cluster.this", module_address="module.other"))
+    config_data = {"address": prefix + "data.talos_client_configuration.this", "type": "talos_client_configuration", "name": "this", "values": {"talos_config": "context: lab"}}
+    child = {"address": module, "resources": resources + [config_data]}
+    root = {"child_modules": [child]} if module else {"resources": child["resources"]}
+    return {"resource_changes": changes, "prior_state": {"values": {"root_module": root}}}
+
+
+def apply(plan):
+    state, config = load("state"), load("config")
+    for item in plan["resource_changes"]:
+        if item["change"]["actions"] == ["no-op"]:
+            continue
+        rolls = item["change"]["after_unknown"].get("machine_configuration_hash")
+        if item["type"] == "talos_machine":
+            if rolls:
+                log(f"upgrade {item['index']}")
+                if item["index"] == os.environ.get("FAIL_NODE"):
+                    sys.exit("Error: error upgrading Talos")
+                state["nodes"][item["index"]].update(version=config["version"], schematic=state["schematic"])
+            state["nodes"][item["index"]]["kubernetes"] = config["kubernetes"]
+        elif item["type"] == "talos_cluster":
+            log("upgrade kubernetes")
+            state["kubernetes"] = config["kubernetes"]
+        elif item["type"] == "talos_image_factory_schematic":
+            log("register schematic")
+            state["schematic"] = config["schematic"]
+        with open(f"{world}/state.json", "w") as f:
+            json.dump(state, f)
+
+
+command, args = sys.argv[1], sys.argv[2:]
+if command == "plan":
+    options = dict(arg.split("=", 1) for arg in args if "=" in arg)
+    with open(f"{world}/args", "a") as f:
+        f.write(" | ".join(arg for arg in args if not arg.startswith(("-out", "-target"))) + "\n")
+    with open(options["-out"], "w") as f:
+        json.dump(make_plan(options.get("-target")), f)
+elif command == "show":
+    print(open(args[-1]).read())
+elif command == "apply":
+    apply(json.load(open(args[-1])))
+else:
+    sys.exit(f"unexpected command: {command}")
