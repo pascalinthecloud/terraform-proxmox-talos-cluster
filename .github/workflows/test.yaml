@@ -1,0 +1,99 @@
+name: Test
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate (Terraform ${{ matrix.terraform }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported version and the latest one
+        terraform: ["1.11.0", "1.x"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ matrix.terraform }}
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false
+      - run: terraform validate
+
+  # The test framework of older Terraform versions can't handle write-only
+  # arguments and prevent_destroy, so the tests only run on the latest one.
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Module tests
+            run: terraform init -backend=false && terraform test
+          - name: Examples
+            run: tests/examples.sh
+          - name: Migration from v1
+            run: tests/migration/run.sh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.x
+          terraform_wrapper: false
+      - run: ${{ matrix.run }}
+
+  machine-configs:
+    name: Machine configs (Talos ${{ matrix.talos }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - talos: v1.12.7
+            sha256: 9f2626b4755cbd72401cacdf1812878ae6d738b8355c9e8d3600ecebb39a02ca
+          - talos: v1.14.9
+            sha256: 08a909d44f01b9e808734cef4d06c8968b98c4518af2a26f98bcbd21c7e112f8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.x
+          terraform_wrapper: false
+      - name: Install talosctl
+        env:
+          VERSION: ${{ matrix.talos }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/talosctl" "https://github.com/siderolabs/talos/releases/download/$VERSION/talosctl-linux-amd64"
+          echo "$SHA256  $RUNNER_TEMP/talosctl" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/talosctl"
+      - run: terraform init -backend=false
+      - run: TALOSCTL="$RUNNER_TEMP/talosctl" tests/validate-configs.sh
+
+  upgrade-script:
+    name: Upgrade script (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # /bin/bash is version 3.2 on macOS
+      - run: UPGRADE_BASH=/bin/bash tests/upgrade/run.sh

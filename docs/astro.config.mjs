@@ -14,16 +14,21 @@ export default defineConfig({
 				{
 					label: 'Guides',
 					items: [
-						// Each item here is one entry in the navigation menu.
-						{ label: 'Provider configuration', slug: 'guides/provider_configuration' },
-						{ label: 'Setup talos cluster', slug: 'guides/setup' },
-						{ label: 'HA VIP Configuration', slug: 'guides/ha_vip' },
-						{ label: 'Upgrade talos', slug: 'guides/upgrade_talos' },
+						{ label: 'Prepare Proxmox', slug: 'guides/provider_configuration' },
+						{ label: 'Create a cluster', slug: 'guides/setup' },
+						{ label: 'High availability', slug: 'guides/ha_vip' },
+						{ label: 'Upgrade Talos and Kubernetes', slug: 'guides/upgrade_talos' },
+						{ label: 'Change, replace and remove nodes', slug: 'guides/operations' },
+						{ label: 'Security', slug: 'guides/security' },
+						{ label: 'Observability', slug: 'guides/observability' },
+						{ label: 'Migrate from v1 to v2', slug: 'guides/migrate_v2' },
 					],
 				},
 				{
 					label: 'Reference',
-					items: [{ autogenerate: { directory: 'reference' } }],
+					items: [
+						{ label: 'Inputs and outputs', link: 'https://github.com/pascalinthecloud/terraform-proxmox-talos-cluster#required-inputs' },
+					],
 				},
 			],
 		}),
