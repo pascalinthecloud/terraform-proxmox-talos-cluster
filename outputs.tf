@@ -5,7 +5,7 @@ output "talosconfig" {
 }
 
 output "kubeconfig" {
-  description = "Kubernetes kubeconfig for the cluster"
+  description = "Kubernetes kubeconfig for the cluster. The file itself is in the kubeconfig attribute"
   value = {
     client_key  = talos_cluster_kubeconfig.this.kubernetes_client_configuration.client_key
     client_cert = talos_cluster_kubeconfig.this.kubernetes_client_configuration.client_certificate
@@ -17,13 +17,46 @@ output "kubeconfig" {
 }
 
 output "talos_health" {
-  description = "Health status of the Kubernetes API server, can be used for other resources to depend on"
-  value       = data.http.talos_health
+  description = "Status of the Kubernetes API. Other resources can depend on it to wait until the API is ready"
+  value = {
+    url         = "${local.cluster_endpoint}/readyz"
+    status_code = one(data.http.kubernetes_api[*].status_code)
+    ready       = var.cluster.api_health_check ? one(data.http.kubernetes_api[*].status_code) == 200 : null
+  }
+
+  depends_on = [talos_cluster.this]
+}
+
+output "nodes" {
+  description = "All nodes with role, IP address, VM ID, Proxmox node, and the security features they were created with"
+  value = {
+    for name, node in local.nodes : name => {
+      role            = node.role
+      ip_address      = node.ip_address
+      vm_id           = node.vm_id
+      proxmox_node    = node.node
+      secure_boot     = local.node_security[name].secure_boot
+      disk_encryption = local.node_security[name].encryption
+    }
+  }
+}
+
+output "versions" {
+  description = "Talos and Kubernetes versions the nodes are kept at"
+  value = {
+    talos      = var.image.version
+    kubernetes = var.cluster.kubernetes_version
+  }
 }
 
 output "talos_image_schematic_id" {
   description = "ID of the Talos image schematic"
-  value       = talos_image_factory_schematic.this.id
+  value       = local.schematic_id
+}
+
+output "installer_images" {
+  description = "Installer image of each node, for manual use with talosctl upgrade"
+  value       = local.node_installer_image
 }
 
 output "ha_vip_enabled" {
