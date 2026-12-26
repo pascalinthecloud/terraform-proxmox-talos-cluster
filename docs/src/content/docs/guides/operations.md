@@ -98,6 +98,8 @@ If most controlplanes are lost for good, restore a snapshot as described in the 
 
 Terraform waits for a node that doesn't answer, then warns and continues. If you don't want to wait, plan with `-refresh=false`.
 
+If a whole Proxmox node is down, a normal plan fails, because Terraform can't read the VMs and images on it. `-refresh=false` works here too. It uses the last known state, so only change what doesn't touch that node.
+
 ## Delete the cluster
 
 Terraform refuses to destroy the cluster secrets, because that can't be undone. To delete everything:
