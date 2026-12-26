@@ -1,0 +1,62 @@
+---
+title: Create a cluster
+description: Create a Talos cluster with this module.
+---
+
+import { Code } from '@astrojs/starlight/components';
+import basic from '../../../../../examples/basic/main.tf?raw';
+import complete from '../../../../../examples/complete/main.tf?raw';
+
+[Prepare Proxmox](../provider_configuration/) first. Then start with this configuration:
+
+<Code code={basic} lang="hcl" title="main.tf" />
+
+```sh
+terraform init
+terraform apply
+```
+
+Terraform creates the VMs, configures them, bootstraps Kubernetes and waits until its API answers. Then save the credentials. Both files give full control over the cluster, so keep them private:
+
+```sh
+(umask 077
+ terraform output -raw kubeconfig > kubeconfig
+ terraform output -raw talosconfig > talosconfig)
+
+kubectl --kubeconfig kubeconfig get nodes
+```
+
+## Addresses and VM IDs
+
+The module counts up from the base values. With the defaults and three controlplanes you get:
+
+| Node | IP address | VM ID |
+|---|---|---|
+| `controlplane-1` to `controlplane-3` | `10.10.100.10` to `.12` | `700` to `702` |
+| [Virtual IP](../ha_vip/) | `10.10.100.19` | |
+| `worker-1`, `worker-2`, ... | `10.10.100.20`, `.21`, ... | `710`, `711`, ... |
+
+Change the start with `cluster.ip_base_offset`, `worker.specs.ip_offset` and `cluster.vm_base_id`, or set single nodes with an override. Keep these addresses out of your DHCP range.
+
+## Settings for single nodes
+
+`controlplane.overrides` and `worker.overrides` change single nodes. Everything you leave out keeps the default. This example puts each controlplane on its own Proxmox node and uses every feature of the module:
+
+<Code code={complete} lang="hcl" title="main.tf" />
+
+## Talos settings
+
+Use [config patches](https://docs.siderolabs.com/talos/latest/configure-your-talos-cluster/system-configuration/patching) for everything the module has no variable for:
+
+- `cluster.config_patches` for all nodes
+- `cluster.controlplane_config_patches` and `cluster.worker_config_patches` for one kind of node
+
+Your patches are applied last, so they win over the settings of the module.
+
+`cluster.config_contract` is the format in which Talos configs are written. Set it once when you create the cluster. It isn't the Talos version of the nodes, and you don't need to raise it for upgrades.
+
+## Protect the Terraform state
+
+The state contains the certificate authorities of the cluster and with them full access to it. Losing the state means that Terraform can no longer manage the cluster. Store it in a remote backend that encrypts, locks and versions it, and limit who can read it.
+
+All inputs and outputs are listed in the [README](https://github.com/pascalinthecloud/terraform-proxmox-talos-cluster#required-inputs).

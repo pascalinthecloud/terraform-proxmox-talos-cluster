@@ -1,26 +1,22 @@
-formatter: "markdown table"
+formatter: "markdown document"
 
 sort:
   enable: true
   by: required
 
-sections:
-  show:
-  - inputs
-  - outputs
-  - providers
-  - requirements
+settings:
+  anchor: false
 
 content: |-
-  {{ include "examples/main.description" }}
+  {{ include "examples/README.header.md" }}
 
   ## Example
 
-  ```hcl
-  {{ include "examples/main.example" }}
-  ```
+  This is [examples/basic](examples/basic/main.tf). [examples/complete](examples/complete/main.tf) shows a highly available cluster with every feature.
 
-  {{ .Providers }}
+  ```hcl
+  {{ include "examples/basic/main.tf" }}
+  ```
 
   {{ .Requirements }}
 
@@ -33,3 +29,4 @@ content: |-
 
 output:
   file: "README.md"
+  mode: replace

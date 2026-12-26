@@ -1,6 +1,9 @@
 # Local .terraform directories
 **/.terraform/*
 
+# A module doesn't pin the providers of its users
+.terraform.lock.hcl
+
 # .tfstate files
 *.tfstate
 *.tfstate.*
