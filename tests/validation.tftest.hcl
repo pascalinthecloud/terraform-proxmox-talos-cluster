@@ -151,6 +151,17 @@ run "firewall_without_admin_networks" {
   expect_failures = [var.security]
 }
 
+run "firewall_rules_with_the_same_name" {
+  command = plan
+  variables {
+    security = { firewall = { talos = true, admin_cidrs = ["10.0.0.0/24"], extra_rules = [
+      { name = "dns", protocol = "tcp", ports = ["53"], cidrs = ["10.0.0.0/8"] },
+      { name = "dns", protocol = "udp", ports = ["53"], cidrs = ["10.0.0.0/8"] },
+    ] } }
+  }
+  expect_failures = [var.security]
+}
+
 run "log_endpoint_without_port" {
   command = plan
   variables {

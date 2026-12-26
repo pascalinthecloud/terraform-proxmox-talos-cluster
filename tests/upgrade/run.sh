@@ -19,9 +19,9 @@ world() {
   jq -n '{schematic: "aaa", kubernetes: "v1.35.1", nodes: ([
       (range(1; 11) | {key: "worker-\(.)", value: {ip: "10.0.0.\(20 + .)"}}),
       (range(1; 4) | {key: "controlplane-\(.)", value: {ip: "10.0.0.\(10 + .)"}})
-    ] | map(.value += {version: "v1.13.5", schematic: "aaa", kubernetes: "v1.35.1"}) | from_entries)}
+    ] | map(.value += {version: "v1.13.5", schematic: "aaa", config: "one", kubernetes: "v1.35.1"}) | from_entries)}
     | '"${3:-.}" >"$WORLD/state.json"
-  jq -n '{schematic: "aaa", version: "v1.13.5", kubernetes: "v1.35.1"} | '"$2" >"$WORLD/config.json"
+  jq -n '{schematic: "aaa", version: "v1.13.5", config: "one", kubernetes: "v1.35.1"} | '"$2" >"$WORLD/config.json"
 }
 
 upgrade() {
@@ -66,6 +66,14 @@ expect 14 "$(steps "${controlplanes[@]}" "${workers[@]}")"
 world "upgrades only Kubernetes when only Kubernetes changed" '.kubernetes = "v1.36.3"'
 upgrade --yes
 expect 0 "$(steps kubernetes)" "Kubernetes v1.35.1 -> v1.36.3"
+
+world "rolls out a new machine config node by node" '.config = "two"' '.nodes |= {"controlplane-1", "worker-1"}'
+upgrade --yes
+expect 0 "health,configure controlplane-1,health,configure worker-1,health" "worker-1: new machine config"
+
+world "refuses a new machine config together with a new Kubernetes version" '.config = "two" | .kubernetes = "v1.36.3"'
+upgrade --yes
+expect 1 "" "Set cluster.kubernetes_version back to v1.35.1"
 
 world "does nothing without pending upgrades" '.'
 upgrade --yes

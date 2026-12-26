@@ -132,7 +132,7 @@ object({
     disk_cache                        = optional(string, "writethrough") # QEMU cache mode of the Talos disk. "none" avoids caching twice in the host page cache
     protection                        = optional(bool, true)             # Proxmox refuses to delete protected VMs. Set false (or use a node override) before removing nodes
     reboot_after_update               = optional(bool, false)            # Let the provider reboot VMs for changes that need a cold start. This can reboot all nodes at once
-    reset_on_destroy                  = optional(bool, false)            # Wipe Talos and leave etcd when a node is removed. Apply it before you lower a count
+    reset_on_destroy                  = optional(bool, false)            # Wipe Talos and leave etcd when a node is removed. Apply it before you lower a count, and set it back to false right after: a changed IP address also wipes the node
     drain_on_upgrade                  = optional(bool, true)             # Cordon and drain each node before a Talos upgrade reboots it
     api_health_check                  = optional(bool, true)             # Wait for the Kubernetes API on every plan. Set false to plan while the API is down
     ip_base_offset                    = optional(number, 10)             # Offset of the first controlplane IP in network.cidr
@@ -187,7 +187,7 @@ Type:
 object({
     version           = string                                        # Talos version, e.g. "v1.14.9"
     extensions        = list(string)                                  # Names of official system extensions. Include "qemu-guest-agent" so Proxmox can see and shut down the nodes
-    extra_kernel_args = optional(list(string), ["net.ifnames=0"])     # Kernel arguments built into the image
+    extra_kernel_args = optional(list(string), [])                    # Kernel arguments built into the image. net.ifnames=0 is added on its own if cluster.ha_vip_interface is an eth interface
     factory_url       = optional(string, "https://factory.talos.dev") # Image factory
     arch              = optional(string, "amd64")
     platform          = optional(string, "nocloud")
@@ -282,7 +282,7 @@ object({
     disk_encryption = optional(bool, false) # Encrypt the STATE and EPHEMERAL partitions. Keys are sealed in the TPM with secure_boot, else derived from the VM's UUID. Only used when a VM is created
     firewall = optional(object({
       talos       = optional(bool, false)      # Enforce the rules on the nodes with the Talos ingress firewall
-      proxmox     = optional(bool, false)      # Enforce the rules outside the VMs with the Proxmox firewall. It must also be enabled for the datacenter and the Proxmox nodes
+      proxmox     = optional(bool, null)       # Enforce the rules outside the VMs with the Proxmox firewall. It must also be enabled for the datacenter and the Proxmox nodes. false turns it off again, null doesn't manage it
       admin_cidrs = optional(list(string), []) # Networks that may reach the Talos and Kubernetes APIs. Must include the machine that runs Terraform
       pod_cidrs   = optional(list(string), ["10.244.0.0/16"])
       cni_ports = optional(object({ # Ports the CNI uses between nodes. The defaults cover Flannel, Cilium and Calico (VXLAN)

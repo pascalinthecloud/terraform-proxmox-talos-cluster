@@ -80,8 +80,11 @@ run "default_cluster" {
     error_message = "Nodes must use the installer with the module's extensions."
   }
   assert {
-    condition     = strcontains(data.talos_machine_configuration.worker["worker-1"].machine_configuration, output.installer_images["worker-1"])
-    error_message = "The installer image must also be in the machine config."
+    condition = alltrue([
+      for config in concat(values(data.talos_machine_configuration.controlplane)[*].machine_configuration, values(data.talos_machine_configuration.worker)[*].machine_configuration) :
+      !strcontains(config, var.image.version) && !strcontains(config, output.talos_image_schematic_id)
+    ])
+    error_message = "The Talos version and schematic must not be in the machine config. Otherwise a Talos upgrade also applies a new Kubernetes version, past talos_cluster."
   }
   assert {
     condition     = strcontains(data.talos_machine_configuration.controlplane["controlplane-1"].machine_configuration, "kube-apiserver:v1.36.3")
@@ -103,6 +106,39 @@ run "default_cluster" {
       image.content_type == "import" && endswith(image.url, "/ce4c980550dd2ab1b17bbf2b08801c7eb59418eafe8f279833297925d67c7515/v1.14.9/nocloud-amd64.qcow2") && endswith(image.file_name, ".qcow2")
     ])
     error_message = "Proxmox only imports uncompressed images of the content type \"import\" without SSH."
+  }
+}
+
+run "kernel_arguments_keep_the_interface_name" {
+  command = plan
+  variables {
+    image = { version = "v1.14.9", extensions = ["qemu-guest-agent"], extra_kernel_args = ["intel_iommu=on"] }
+  }
+  assert {
+    condition     = local.kernel_args == tolist(["net.ifnames=0", "intel_iommu=on"])
+    error_message = "Without net.ifnames=0 there is no eth0, and the node loses its network."
+  }
+}
+
+run "kernel_arguments_of_the_user_win" {
+  command = plan
+  variables {
+    image = { version = "v1.14.9", extensions = ["qemu-guest-agent"], extra_kernel_args = ["intel_iommu=on", "net.ifnames=0"] }
+  }
+  assert {
+    condition     = local.kernel_args == tolist(["intel_iommu=on", "net.ifnames=0"])
+    error_message = "An argument the user already set must not be added again, because that changes the image."
+  }
+}
+
+run "other_interface_names" {
+  command = plan
+  variables {
+    cluster = { name = "lab", node = "pve01", datastore = "local-lvm", vm_base_id = 700, kubernetes_version = "v1.36.3", ha_vip_interface = "ens18" }
+  }
+  assert {
+    condition     = length(local.kernel_args) == 0
+    error_message = "net.ifnames=0 would rename the configured interface."
   }
 }
 
@@ -214,6 +250,56 @@ run "everything_enabled" {
   assert {
     condition     = strcontains(data.talos_machine_configuration.controlplane["controlplane-1"].machine_configuration, "listen-metrics-urls: http://0.0.0.0:2381") && strcontains(data.talos_machine_configuration.worker["worker-1"].machine_configuration, "kind: KmsgLogConfig") && strcontains(data.talos_machine_configuration.worker["worker-1"].machine_configuration, "rotate-server-certificates: \"true\"")
     error_message = "Metrics, log shipping and kubelet certificates must be configured."
+  }
+}
+
+run "firewall_without_pod_networks" {
+  command = plan
+  variables {
+    security = { firewall = { proxmox = true, admin_cidrs = ["10.0.0.0/24"], pod_cidrs = [] } }
+  }
+  assert {
+    condition = alltrue([
+      for rule in concat(local.proxmox_firewall_rules.controlplane, local.proxmox_firewall_rules.worker) : rule.comment == "ping" || try(length(rule.source) > 0, false)
+    ])
+    error_message = "A rule without a source allows all traffic."
+  }
+}
+
+run "firewall_with_ipv6" {
+  command = plan
+  variables {
+    security      = { firewall = { proxmox = true, admin_cidrs = ["10.0.0.0/24", "fd00:10::/64"], pod_cidrs = ["10.244.0.0/16", "fd00:244::/56"] } }
+    observability = { control_plane_metrics = true, metrics_cidrs = ["fd00:9::/64"] }
+  }
+  assert {
+    condition = alltrue([
+      for rule in local.proxmox_firewall_rules.controlplane : !(strcontains(coalesce(rule.source, "none"), ":") && strcontains(coalesce(rule.source, "none"), "."))
+    ])
+    error_message = "Proxmox refuses rules that mix IPv4 and IPv6."
+  }
+  assert {
+    condition     = toset([for rule in local.proxmox_firewall_rules.controlplane : rule.source if rule.comment == "pod-network"]) == toset(["10.244.0.0/16", "fd00:244::/56"])
+    error_message = "Both address families must get their rule."
+  }
+}
+
+run "proxmox_firewall_is_left_alone_by_default" {
+  command = plan
+  assert {
+    condition     = !local.proxmox_firewall.managed && !local.proxmox_firewall.enabled
+    error_message = "The module must not touch the Proxmox firewall unless asked to."
+  }
+}
+
+run "proxmox_firewall_can_be_switched_off" {
+  command = plan
+  variables {
+    security = { firewall = { proxmox = false } }
+  }
+  assert {
+    condition     = local.proxmox_firewall.managed && !local.proxmox_firewall.enabled && length(local.proxmox_firewall_rules.worker) > 1
+    error_message = "The rules must stay when the firewall is switched off, else Proxmox blocks everything for a moment."
   }
 }
 

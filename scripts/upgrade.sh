@@ -208,7 +208,7 @@ read_plan() {
     die "This state still comes from v1 of the module. Follow the migration guide first."
 
   # Other changes would get mixed into the upgrade of the first node.
-  local blockers rolling kubernetes node name from to reason
+  local blockers rolling kubernetes configs node name from to reason
   blockers=$(query full 'changes
     | map(select(.type != "proxmox_download_file" and (.change.actions != ["update"]
         or (.type | IN("talos_machine", "talos_cluster", "talos_image_factory_schematic") | not))))
@@ -226,6 +226,14 @@ read_plan() {
   nodes=(${lines[@]+"${lines[@]}"})
   kubernetes=$(query full '.resource_changes[] | select(.address == $address) | [.change.before.kubernetes_version, .change.after.kubernetes_version] | @tsv' --arg address "${prefix}talos_cluster.this")
   IFS=$'\t' read -r k8s_from k8s_to <<<"$kubernetes"
+
+  # Applying a config also brings the Kubernetes version in it to the node, which
+  # would bypass the step by step upgrade.
+  if [[ $k8s_from != "$k8s_to" ]]; then
+    configs=$(query full 'changes
+      | map(select(.type == "talos_machine" and .change.after_unknown.machine_configuration_hash == true) | "  \(.address)") | .[]')
+    [[ -z $configs ]] || die "The machine config changes together with the Kubernetes version:"$'\n'"$configs"$'\n'"Set cluster.kubernetes_version back to $k8s_from and run this script to roll out the config. Raise the version after that."
+  fi
 
   if ((${#nodes[@]} == 0)) && [[ $k8s_from == "$k8s_to" ]]; then
     log "Nothing to upgrade"

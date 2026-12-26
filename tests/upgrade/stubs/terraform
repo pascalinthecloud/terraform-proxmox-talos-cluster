@@ -53,10 +53,11 @@ def make_plan(target):
     for name, node in state["nodes"].items():
         before = f"factory.talos.dev/nocloud-installer/{node['schematic']}:{node['version']}"
         image = f"factory.talos.dev/nocloud-installer/{state['schematic']}:{config['version']}"
-        rolls = new_schematic or image != before
-        stale = rolls or node["kubernetes"] != config["kubernetes"]
+        # Like in the provider, a Kubernetes version alone doesn't change the hash.
+        new_config = node["config"] != config["config"]
+        stale = new_schematic or image != before or new_config or node["kubernetes"] != config["kubernetes"]
         after = {"node": node["ip"]} if new_schematic else {"node": node["ip"], "image": image}
-        unknown = {"machine_configuration_hash": True} if rolls else {}
+        unknown = {"machine_configuration_hash": True} if new_config else {}
         if new_schematic:
             unknown["image"] = True
         changes.append(change(address(name), ["update"] if stale else ["no-op"], {"node": node["ip"], "image": before}, after, unknown))
@@ -91,13 +92,15 @@ def apply(plan):
     for item in plan["resource_changes"]:
         if item["change"]["actions"] == ["no-op"]:
             continue
-        rolls = item["change"]["after_unknown"].get("machine_configuration_hash")
         if item["type"] == "talos_machine":
-            if rolls:
+            if item["change"]["before"]["image"] != item["change"]["after"].get("image"):
                 log(f"upgrade {item['index']}")
                 if item["index"] == os.environ.get("FAIL_NODE"):
                     sys.exit("Error: error upgrading Talos")
                 state["nodes"][item["index"]].update(version=config["version"], schematic=state["schematic"])
+            if item["change"]["after_unknown"].get("machine_configuration_hash"):
+                log(f"configure {item['index']}")
+                state["nodes"][item["index"]]["config"] = config["config"]
             state["nodes"][item["index"]]["kubernetes"] = config["kubernetes"]
         elif item["type"] == "talos_cluster":
             log("upgrade kubernetes")

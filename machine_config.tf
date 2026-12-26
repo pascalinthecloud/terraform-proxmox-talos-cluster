@@ -40,8 +40,13 @@ locals {
         yamlencode({
           machine = {
             install = {
-              disk  = node.install_disk
-              image = local.node_installer_image[name]
+              disk = node.install_disk
+              # Only a placeholder that must never change. The disk image already contains
+              # Talos, and talos_machine installs the right image. With the real image here,
+              # every Talos upgrade would change the config. talos_machine would then apply it
+              # together with a new kubernetes_version, before talos_cluster can upgrade
+              # Kubernetes step by step.
+              image = "ghcr.io/siderolabs/installer:${var.cluster.config_contract}.0"
             }
             network = {
               nameservers = var.network.dns_servers

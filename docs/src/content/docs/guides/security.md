@@ -65,8 +65,8 @@ Both firewalls use the same rules and block all other incoming traffic:
 ### Before you turn them on
 
 1. **Put the machine that runs Terraform in `admin_cidrs`.** Without it, you lock yourself out.
-2. **Set `pod_cidrs` and `cni_ports`** if you don't use the defaults. The defaults fit Flannel, Cilium and Calico with VXLAN.
-3. **Open the ports of your apps** with `extra_rules`. NodePorts, load balancer IPs, ingress controllers with host network and monitoring agents are blocked otherwise:
+2. **Set `pod_cidrs` and `cni_ports`** if you don't use the defaults. The defaults fit Flannel, Cilium and Calico with VXLAN. IPv4 and IPv6 networks both work.
+3. **Open the ports of your apps** with `extra_rules`. NodePorts, load balancer IPs, ingress controllers with host network and monitoring agents are blocked otherwise. Every rule needs its own name:
 
    ```hcl
    extra_rules = [
@@ -78,6 +78,12 @@ Both firewalls use the same rules and block all other incoming traffic:
 4. **For the Proxmox firewall,** also enable the firewall for the datacenter and the Proxmox nodes. Until then, Proxmox ignores the rules of the VMs. Careful: this also protects the Proxmox nodes themselves. Allow your own access to port 8006 and 22 there first.
 
 On an existing cluster, start with the Proxmox firewall. You can turn it off in the Proxmox web interface if something is missing.
+
+### Turn the Proxmox firewall off
+
+Set `proxmox = false` and apply. This keeps the rules and only switches the firewall off. After that you can remove the setting, and Terraform deletes the rules.
+
+Don't remove the setting while the firewall is on. Proxmox would keep blocking traffic after the rules are gone, until Terraform has updated the VM.
 
 ### Locked out?
 

@@ -118,7 +118,7 @@ resource "proxmox_virtual_environment_vm" "this" {
 }
 
 resource "proxmox_virtual_environment_firewall_rules" "this" {
-  for_each = var.firewall.enabled ? var.nodes : {}
+  for_each = var.firewall.managed ? var.nodes : {}
 
   node_name = proxmox_virtual_environment_vm.this[each.key].node_name
   vm_id     = proxmox_virtual_environment_vm.this[each.key].vm_id
@@ -134,10 +134,16 @@ resource "proxmox_virtual_environment_firewall_rules" "this" {
       source  = rule.value.source
     }
   }
+
+  # Proxmox deletes the firewall settings together with the VM. A replaced VM has
+  # the same VM ID, so Terraform wouldn't notice that they are gone.
+  lifecycle {
+    replace_triggered_by = [proxmox_virtual_environment_vm.this[each.key].id]
+  }
 }
 
 resource "proxmox_virtual_environment_firewall_options" "this" {
-  for_each = var.firewall.enabled ? var.nodes : {}
+  for_each = var.firewall.managed ? var.nodes : {}
 
   # Only start dropping traffic once the rules that allow it exist.
   depends_on = [proxmox_virtual_environment_firewall_rules.this]
@@ -145,7 +151,7 @@ resource "proxmox_virtual_environment_firewall_options" "this" {
   node_name = proxmox_virtual_environment_vm.this[each.key].node_name
   vm_id     = proxmox_virtual_environment_vm.this[each.key].vm_id
 
-  enabled       = true
+  enabled       = var.firewall.enabled
   input_policy  = "DROP"
   output_policy = "ACCEPT"
   log_level_in  = "info" # dropped packets show up in the VM's firewall log
@@ -154,4 +160,8 @@ resource "proxmox_virtual_environment_firewall_options" "this" {
   dhcp          = false
   ndp           = true
   radv          = false
+
+  lifecycle {
+    replace_triggered_by = [proxmox_virtual_environment_vm.this[each.key].id]
+  }
 }

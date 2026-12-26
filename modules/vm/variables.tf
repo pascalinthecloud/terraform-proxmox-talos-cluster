@@ -32,8 +32,9 @@ variable "settings" {
 }
 
 variable "firewall" {
-  description = "Proxmox firewall of the VMs. Traffic that matches no rule is dropped"
+  description = "Proxmox firewall of the VMs. Traffic that matches no rule is dropped. Without managed, the module leaves the firewall settings of the VMs alone"
   type = object({
+    managed = bool
     enabled = bool
     rules = list(object({
       comment = string

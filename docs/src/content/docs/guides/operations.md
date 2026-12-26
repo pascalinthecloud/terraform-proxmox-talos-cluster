@@ -48,7 +48,7 @@ Nodes are removed from the end: lowering `worker.count` from 3 to 2 removes `wor
 2. Run `terraform apply`. Terraform uses the settings of the last apply when it destroys something, so this has to come first.
 3. Lower `count`, remove the override, and apply again.
 4. Remove the node from Kubernetes: `kubectl delete node worker-3`
-5. Set `reset_on_destroy` back to `false`.
+5. Set `reset_on_destroy` back to `false` and apply. Don't skip this: as long as it is `true`, [changing an IP address](#change-an-ip-address) also wipes the node.
 
 Remove controlplanes the same way, one at a time. Wait until `talosctl etcd members` shows that the node has left etcd.
 
@@ -72,6 +72,23 @@ You replace a node to turn on [SecureBoot or disk encryption](../security/#secur
 
 3. Wait until the cluster is healthy before you replace the next one: `talosctl --nodes 10.10.100.10 health`
 4. Undo the settings from step 1.
+
+## Change an IP address
+
+A running node doesn't take over a new address. If you only change `ip_address` in the override and apply, Terraform waits for the new address, where nothing answers. With `reset_on_destroy = true`, it also wipes the node first.
+
+So [replace the node](#replace-a-node) instead, and change `ip_address` together with step 2.
+
+## A new VM fails halfway
+
+If Proxmox can't finish a new VM, for example because there isn't enough memory to start it, Terraform wants to replace it on the next apply. That fails, because the VM is already protected against deletion. `protection = false` doesn't help here, since Terraform deletes the VM without updating it first.
+
+Make sure it is the new VM and not a running node. Then fix the cause, remove the protection on the Proxmox node, and apply again:
+
+```sh
+qm set 712 --protection 0
+terraform apply
+```
 
 ## Restore etcd
 

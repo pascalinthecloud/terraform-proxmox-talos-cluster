@@ -24,6 +24,8 @@ You need `terraform`, `jq` and `talosctl`. Use a `talosctl` version that matches
 
 1. Raise `image.version`, `cluster.kubernetes_version` or both. Changed extensions and kernel arguments are rolled out the same way.
 
+   Don't change anything else that ends up in the machine config at the same time, such as `config_patches`. A new config brings the new Kubernetes version to the node right away, instead of step by step. The script refuses this combination, a plain `terraform apply` doesn't. The same goes for new nodes: add them before or after a Kubernetes upgrade.
+
 2. Look at what will happen. The path contains the name of your module block, here `k8s_cluster`:
 
    ```sh

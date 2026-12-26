@@ -3,10 +3,7 @@ module "controlplane_vms" {
 
   nodes    = { for name in keys(local.controlplanes) : name => local.vms[name] }
   settings = local.vm_settings
-  firewall = {
-    enabled = var.security.firewall.proxmox
-    rules   = local.proxmox_firewall_rules.controlplane
-  }
+  firewall = merge(local.proxmox_firewall, { rules = local.proxmox_firewall_rules.controlplane })
 }
 
 module "worker_vms" {
@@ -14,10 +11,7 @@ module "worker_vms" {
 
   nodes    = { for name in keys(local.workers) : name => local.vms[name] }
   settings = local.vm_settings
-  firewall = {
-    enabled = var.security.firewall.proxmox
-    rules   = local.proxmox_firewall_rules.worker
-  }
+  firewall = merge(local.proxmox_firewall, { rules = local.proxmox_firewall_rules.worker })
 }
 
 locals {

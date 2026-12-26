@@ -50,22 +50,37 @@ locals {
     ) : []
   }
 
+  # Proxmox doesn't accept IPv4 and IPv6 in the same rule and limits the length of
+  # the source field, so one rule can become several. A rule without networks
+  # disappears: Proxmox would read an empty source as "from everywhere".
   proxmox_firewall_rules = {
-    for role, rules in local.role_firewall_rules : role => var.security.firewall.proxmox ? concat(
+    for role, rules in local.role_firewall_rules : role => concat(
       [{ comment = "ping", proto = "icmp", dport = null, source = null }],
-      # CNIs without encapsulation send pod traffic between nodes as is.
-      [{ comment = "pod-network", proto = null, dport = null, source = join(",", var.security.firewall.pod_cidrs) }],
       flatten([
-        for rule in rules : [
-          # Proxmox limits the length of the source field, so long lists become several rules.
-          for cidrs in chunklist(rule.cidrs, 20) : {
+        for rule in concat(
+          # CNIs without encapsulation send pod traffic between nodes as is.
+          [{ name = "pod-network", protocol = null, ports = [], cidrs = var.security.firewall.pod_cidrs }],
+          [for rule in rules : { name = rule.name, protocol = rule.protocol, ports = rule.ports, cidrs = rule.cidrs }]
+          ) : [
+          for cidrs in concat(
+            chunklist([for cidr in rule.cidrs : cidr if !strcontains(cidr, ":")], 20),
+            chunklist([for cidr in rule.cidrs : cidr if strcontains(cidr, ":")], 20)
+            ) : {
             comment = rule.name
             proto   = rule.protocol
-            dport   = join(",", [for port in rule.ports : replace(port, "-", ":")])
+            dport   = length(rule.ports) == 0 ? null : join(",", [for port in rule.ports : replace(port, "-", ":")])
             source  = join(",", cidrs)
           }
         ]
       ])
-    ) : []
+    )
+  }
+
+  # With false, the rules stay in place and only the firewall is switched off.
+  # Deleting them right away would block all traffic for a moment, because
+  # Proxmox keeps dropping packets until the VM is updated.
+  proxmox_firewall = {
+    managed = var.security.firewall.proxmox != null
+    enabled = coalesce(var.security.firewall.proxmox, false)
   }
 }

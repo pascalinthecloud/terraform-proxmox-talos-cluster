@@ -24,12 +24,17 @@ resource "talos_image_factory_schematic" "this" {
       systemExtensions = {
         officialExtensions = data.talos_image_factory_extensions_versions.this.extensions_info[*].name
       }
-      extraKernelArgs = var.image.extra_kernel_args
+      extraKernelArgs = local.kernel_args
     }
   })
 }
 
 locals {
+  # Without net.ifnames=0 the interface is called something like ens18, and a node
+  # that is configured for eth0 loses its network after the next upgrade.
+  needs_ifnames = startswith(var.cluster.ha_vip_interface, "eth") && !anytrue([for arg in var.image.extra_kernel_args : startswith(arg, "net.ifnames=")])
+  kernel_args   = concat(local.needs_ifnames ? ["net.ifnames=0"] : [], var.image.extra_kernel_args)
+
   schematic_id = talos_image_factory_schematic.this.id
   image_url    = "${var.image.factory_url}/image/${local.schematic_id}/${var.image.version}/${var.image.platform}-${var.image.arch}"
   # The schematic is part of the name, so clusters with different extensions
