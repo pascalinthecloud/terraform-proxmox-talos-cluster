@@ -281,7 +281,11 @@ if ! $assume_yes; then
 fi
 
 log "Checking the cluster before the upgrade"
-check_health "" || die "The cluster isn't healthy. Fix that before you upgrade."
+check_health "" || {
+  # A node that failed in the last run can still be cordoned, which counts as unhealthy.
+  cordoned=$(sed -n 's/.*not schedulable: \[\(.*\)\].*/\1/p' "$work/health.log" | tail -n 1)
+  die "The cluster isn't healthy. Fix that before you upgrade.${cordoned:+ These nodes are cordoned, run kubectl uncordon for each of them: $cordoned}"
+}
 
 if [[ -n $schematic ]]; then
   log "Registering the new extensions with the image factory"
@@ -296,7 +300,7 @@ for node in ${nodes[@]+"${nodes[@]}"}; do
   done_count=$((done_count + 1))
   log "[$done_count/${#nodes[@]}] $name"
   apply_only node "$address" ||
-    die "$name failed, so the other nodes were left alone. It may still be cordoned: check it with kubectl get nodes. Run this script again to continue."
+    die "$name failed, so the other nodes were left alone. Fix the cause and run kubectl uncordon $name, then run this script again to continue."
   check_health "$name" ||
     die "The cluster isn't healthy after upgrading $name, so the other nodes were left alone. Run this script again to continue."
 done

@@ -6,6 +6,6 @@ set -euo pipefail
 echo "health" >>"$WORLD/log"
 echo "$*" >>"$WORLD/health"
 if [[ $(wc -l <"$WORLD/health") -eq ${FAIL_HEALTH:-0} ]]; then
-  echo "etcd is not healthy" >&2
+  echo "${HEALTH_ERROR:-etcd is not healthy}" >&2
   exit 1
 fi

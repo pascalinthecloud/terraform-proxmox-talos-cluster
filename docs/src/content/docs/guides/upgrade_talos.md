@@ -41,6 +41,8 @@ You need `terraform`, `jq` and `talosctl`. Use a `talosctl` version that matches
 
 The script checks the cluster, upgrades the controlplanes, then the workers, then Kubernetes. Each node is drained, upgraded, rebooted and uncordoned. Before it continues, `talosctl health` has to succeed.
 
+With several controlplanes, expect the virtual IP to stop answering for less than a minute during a Kubernetes upgrade. It stays on its node while the API server there restarts. Inside the cluster, clients that use KubePrism (`localhost:7445`) can switch to another API server.
+
 Data on the nodes is kept. You don't need the `--preserve` option of `talosctl` anymore.
 
 ### Options
@@ -70,10 +72,9 @@ If you run replicated storage, the next node must not reboot before the volumes 
 
 ## If it stops
 
-The script stops at the first problem and leaves the other nodes alone. Fix the cause and run it again. It continues with the nodes that are still on the old version.
+The script stops at the first problem and leaves the other nodes alone. Fix the cause, uncordon the node if it is still cordoned (`kubectl uncordon worker-1`), and run it again. It continues with the nodes that are still on the old version.
 
 - **A node doesn't drain:** usually a PodDisruptionBudget doesn't allow another pod to stop. Check it with `kubectl get pdb -A`. As a last resort, set `cluster.drain_on_upgrade = false`.
-- **A node stays cordoned after an error:** `kubectl uncordon worker-1`
 - **A node doesn't come back:** look at its console in Proxmox, or run `talosctl --nodes 10.10.100.20 dmesg`.
 - **The new version doesn't work:** `talosctl --nodes 10.10.100.20 rollback` boots the previous version. Set `image.version` back as well, else the next apply upgrades the node again.
 - **There are other pending changes:** apply them first with `terraform apply`. The script refuses to mix them into an upgrade.

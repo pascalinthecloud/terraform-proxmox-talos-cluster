@@ -13,7 +13,7 @@ failed=0
 world() {
   test_name=$1
   export WORLD=$work/$((passed + failed)) MODULE=module.k8s
-  unset FAIL_NODE FAIL_HEALTH CLUSTERS
+  unset FAIL_NODE FAIL_HEALTH HEALTH_ERROR CLUSTERS
   mkdir "$WORLD"
   touch "$WORLD/log"
   jq -n '{schematic: "aaa", kubernetes: "v1.35.1", nodes: ([
@@ -89,7 +89,7 @@ expect 1 ""
 
 world "stops at a node that fails" '.version = "v1.14.9"'
 FAIL_NODE=controlplane-2 upgrade --yes
-expect 1 "health,upgrade controlplane-1,health,upgrade controlplane-2" "controlplane-2 failed, so the other nodes were left alone"
+expect 1 "health,upgrade controlplane-1,health,upgrade controlplane-2" "run kubectl uncordon controlplane-2, then run this script again"
 
 test_name="continues with the failed node"
 : >"$WORLD/log"
@@ -103,6 +103,10 @@ expect 1 "health,upgrade controlplane-1,health,upgrade controlplane-2,health" "e
 world "doesn't start on an unhealthy cluster" '.version = "v1.14.9"'
 FAIL_HEALTH=1 upgrade --yes
 expect 1 "health" "Fix that before you upgrade"
+
+world "names the nodes that are still cordoned" '.version = "v1.14.9"'
+HEALTH_ERROR='waiting for all k8s nodes to report schedulable: some nodes are not schedulable: [worker-1]' FAIL_HEALTH=1 upgrade --yes
+expect 1 "health" "run kubectl uncordon for each of them: worker-1"
 
 world "runs the extra health check with the name of the node" '.version = "v1.14.9"' '.nodes |= {"controlplane-1", "worker-1"}'
 # shellcheck disable=SC2016 # $NODE and $WORLD are for the health check
