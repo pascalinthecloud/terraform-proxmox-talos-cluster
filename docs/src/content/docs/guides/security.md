@@ -50,7 +50,7 @@ talosctl --nodes 10.10.100.20 get securitystate
 
 Both firewalls use the same rules and block all other incoming traffic:
 
-- `talos` runs on the nodes. It needs nothing from Proxmox.
+- `talos` runs on the nodes. It needs nothing from Proxmox. It doesn't cover NodePorts if Cilium replaces kube-proxy: Cilium answers them before the firewall sees the traffic. Use the Proxmox firewall or Cilium network policies for those.
 - `proxmox` runs outside of the VMs, so it still works if a node is compromised.
 
 | Traffic | Allowed from |
