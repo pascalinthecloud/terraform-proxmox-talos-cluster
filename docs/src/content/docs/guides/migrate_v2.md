@@ -77,7 +77,7 @@ machine:
     image: ghcr.io/siderolabs/kubelet:v1.35.0 # remove
 ```
 
-Your patches win over `cluster.kubernetes_version`. The next Kubernetes upgrade still works and the plan looks clean. But the next change to the machine config then puts every node back on the old version, all at once.
+Your patches win over `cluster.kubernetes_version`. After a Kubernetes upgrade, the next change to the machine config would put every node back on the old version, all at once. So the plan fails as soon as an image has another version than `kubernetes_version`.
 
 Removing them restarts nothing, as long as `kubernetes_version` is the version that runs today.
 :::

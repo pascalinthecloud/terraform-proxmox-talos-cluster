@@ -13,6 +13,18 @@ data "talos_machine_configuration" "controlplane" {
     var.cluster.config_patches,
     var.cluster.controlplane_config_patches
   )
+
+  # A patch that pins a Kubernetes image wins over cluster.kubernetes_version. The
+  # next config change would then put all nodes back on that version at once.
+  # The images are matched by their depth, so manifests inside the config don't count.
+  lifecycle {
+    postcondition {
+      condition = alltrue([
+        for image in regexall("(?m)^ {8}image: \\S*/(?:kubelet|kube-[a-z-]+):([^\\s@]+)", self.machine_configuration) : image[0] == var.cluster.kubernetes_version
+      ])
+      error_message = "A config patch sets a Kubernetes image with another version than cluster.kubernetes_version (${var.cluster.kubernetes_version}). Remove the images of kubelet, kube-apiserver, kube-controller-manager, kube-scheduler and kube-proxy from your config patches."
+    }
+  }
 }
 
 data "talos_machine_configuration" "worker" {
@@ -29,6 +41,18 @@ data "talos_machine_configuration" "worker" {
     var.cluster.config_patches,
     var.cluster.worker_config_patches
   )
+
+  # A patch that pins a Kubernetes image wins over cluster.kubernetes_version. The
+  # next config change would then put all nodes back on that version at once.
+  # The images are matched by their depth, so manifests inside the config don't count.
+  lifecycle {
+    postcondition {
+      condition = alltrue([
+        for image in regexall("(?m)^ {8}image: \\S*/(?:kubelet|kube-[a-z-]+):([^\\s@]+)", self.machine_configuration) : image[0] == var.cluster.kubernetes_version
+      ])
+      error_message = "A config patch sets a Kubernetes image with another version than cluster.kubernetes_version (${var.cluster.kubernetes_version}). Remove the images of kubelet, kube-apiserver, kube-controller-manager, kube-scheduler and kube-proxy from your config patches."
+    }
+  }
 }
 
 # The user's patches come last, so they win over everything here.

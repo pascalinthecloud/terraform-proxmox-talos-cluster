@@ -177,3 +177,22 @@ run "even_number_of_controlplanes" {
   }
   expect_failures = [check.controlplane_count]
 }
+
+# The machine configs are only known once the cluster secrets exist.
+run "existing_cluster" {}
+
+run "pinned_kubelet_image" {
+  command = plan
+  variables {
+    cluster = { name = "lab", node = "pve01", datastore = "local-lvm", vm_base_id = 700, kubernetes_version = "v1.36.3", config_patches = [yamlencode({ machine = { kubelet = { image = "ghcr.io/siderolabs/kubelet:v1.35.0" } } })] }
+  }
+  expect_failures = [data.talos_machine_configuration.controlplane, data.talos_machine_configuration.worker]
+}
+
+run "pinned_apiserver_image" {
+  command = plan
+  variables {
+    cluster = { name = "lab", node = "pve01", datastore = "local-lvm", vm_base_id = 700, kubernetes_version = "v1.36.3", controlplane_config_patches = [yamlencode({ cluster = { apiServer = { image = "registry.k8s.io/kube-apiserver:v1.35.0" } } })] }
+  }
+  expect_failures = [data.talos_machine_configuration.controlplane]
+}

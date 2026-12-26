@@ -142,6 +142,21 @@ run "other_interface_names" {
   }
 }
 
+# Another registry is fine, and so are images in manifests.
+run "kubernetes_images_with_the_right_version" {
+  state_key = "images"
+  variables {
+    cluster = { name = "lab", node = "pve01", datastore = "local-lvm", vm_base_id = 700, kubernetes_version = "v1.36.3", config_patches = [yamlencode({
+      machine = { kubelet = { image = "registry.example.com/siderolabs/kubelet:v1.36.3" } }
+      cluster = { inlineManifests = [{ name = "other", contents = "spec:\n        image: registry.example.com/kube-proxy:v1.30.0\n" }] }
+    })] }
+  }
+  assert {
+    condition     = strcontains(data.talos_machine_configuration.worker["worker-1"].machine_configuration, "registry.example.com/siderolabs/kubelet:v1.36.3") && strcontains(data.talos_machine_configuration.controlplane["controlplane-1"].machine_configuration, "kube-proxy:v1.30.0")
+    error_message = "The patches must reach the machine config."
+  }
+}
+
 run "node_overrides" {
   variables {
     controlplane = {

@@ -16,7 +16,7 @@ Workers are different: Terraform upgrades several at once. `-parallelism=1` slow
 - Read the release notes of [Talos](https://github.com/siderolabs/talos/releases) and [Kubernetes](https://kubernetes.io/releases/).
 - Check that the versions [support each other](https://docs.siderolabs.com/talos/latest/getting-started/support-matrix).
 - Go up one minor version at a time. The script refuses to skip one.
-- Make sure that your `config_patches` don't set a Kubernetes image, for example `machine.kubelet.image`. The next change to the machine config would [put the nodes back on that version](../migrate_v2/#2-change-your-code).
+- Remove Kubernetes images such as `machine.kubelet.image` from your `config_patches`. The plan [fails otherwise](../migrate_v2/#2-change-your-code).
 - Take a snapshot of etcd: `talosctl --nodes 10.10.100.10 etcd snapshot etcd.db`
 
 You need `terraform`, `jq` and `talosctl`. Use a `talosctl` version that matches the new Talos version.
