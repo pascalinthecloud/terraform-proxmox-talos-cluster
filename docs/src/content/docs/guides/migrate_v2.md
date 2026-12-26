@@ -64,8 +64,23 @@ Also check these changes:
 | Overrides for nodes that don't exist are an error. | Remove them. |
 | `cluster.reboot_after_update` is `false` by default. | Nothing. Terraform no longer restarts VMs on its own. |
 | `cluster.protection` is `true` by default. | Turn it off before you delete VMs. |
+| `cluster.kubernetes_version` sets the Kubernetes version. | Remove the Kubernetes images from your `config_patches`, see below. |
 | The output `talos_health` has the attributes `url`, `status_code` and `ready`. | Change your code if you read other attributes. |
 | The provider versions went up. | Raise the limits in your `required_providers`: `bpg/proxmox` 0.100, `siderolabs/talos` 0.12. |
+
+:::danger[Remove pinned Kubernetes images]
+Look for `image:` lines with `kubelet`, `kube-apiserver`, `kube-controller-manager`, `kube-scheduler` or `kube-proxy` in your `config_patches`, and remove them:
+
+```yaml
+machine:
+  kubelet:
+    image: ghcr.io/siderolabs/kubelet:v1.35.0 # remove
+```
+
+Your patches win over `cluster.kubernetes_version`. The next Kubernetes upgrade still works and the plan looks clean. But the next change to the machine config then puts every node back on the old version, all at once.
+
+Removing them restarts nothing, as long as `kubernetes_version` is the version that runs today.
+:::
 
 Don't turn on new features yet. Finish the migration first.
 
