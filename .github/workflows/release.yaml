@@ -1,0 +1,38 @@
+name: Release
+
+# Keeps a release PR open with the next version and the changelog, built from
+# the conventional commits on main. Merging that PR creates the tag and the
+# release. Config: release-please-config.json.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One run at a time, and never stop one between the draft and publishing it
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release PR or release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # branch of the release PR, tag, release
+      issues: write # labels of the release PR
+      pull-requests: write
+    steps:
+      # Runs with GITHUB_TOKEN, so the checks of the release PR wait for a click
+      # on "Approve workflows to run". In return there is no PAT to rotate.
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+
+      # Releases are immutable once published, so they start as a draft
+      - name: Publish the release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: gh release edit "$TAG" --draft=false
