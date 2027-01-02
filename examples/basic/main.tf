@@ -24,7 +24,7 @@ provider "proxmox" {
 }
 
 module "k8s_cluster" {
-  source = "git::https://github.com/pascalinthecloud/terraform-proxmox-talos-cluster.git?ref=v2.0.0"
+  source = "git::https://github.com/pascalinthecloud/terraform-proxmox-talos-cluster.git?ref=v2.0.0" # x-release-please-version
 
   cluster = {
     name               = "homelab"
